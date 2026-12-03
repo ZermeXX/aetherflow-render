@@ -16,12 +16,21 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core rclone
           python3 -m pip install pillow
       - name: Syntax check
         run: python3 -m py_compile assemble_scenes.py lower_third_overlay.py tests/test_renderer_v81.py
       - name: Mandatory server authorization regression
         run: python3 tests/test_secure_preflight.py
+      - name: Installed Rclone CLI contract (no credentials)
+        run: |
+          python3 -c 'import subprocess; from secure_preflight import check_rclone_version; print(check_rclone_version(subprocess.check_output(["rclone","version"],text=True)))'
+          rclone help flags > /tmp/ci323-rclone-flags.txt
+          rclone help backend drive > /tmp/ci323-rclone-drive.txt
+          for flag in max-size max-transfer cutoff-mode; do grep -q -- "--$flag" /tmp/ci323-rclone-flags.txt; done
+          grep -q -- '--drive-skip-shortcuts' /tmp/ci323-rclone-drive.txt
+          grep -q -- '--drive-root-folder-id' /tmp/ci323-rclone-drive.txt
+          echo CI323_RENDERER_RCLONE_CLI_PASS
       - name: Narrative integration
         run: python3 tests/narrative_integration.py
       - name: FFmpeg regression
