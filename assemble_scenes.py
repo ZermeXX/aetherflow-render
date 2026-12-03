@@ -51,7 +51,7 @@ def normalize(o):
     if isinstance(o, list):
         return [normalize(v) for v in o]
     if isinstance(o, str):
-        return o.strip()
+        return o
     return o
 
 
@@ -134,11 +134,17 @@ def resolve_asset(name, assets_dir, folder_id):
     if not clean:
         return None
     relative = Path(clean)
-    if relative.is_absolute() or ".." in relative.parts or "\\" in clean:
+    if relative.is_absolute() or ".." in relative.parts or "\\" in clean or ":" in clean or any(ord(ch)<32 for ch in clean):
         raise ValueError("Unsafe asset path: " + clean)
-    for c in (Path(assets_dir) / clean, Path(clean)):
+    root_dir = Path(assets_dir).resolve()
+    for c in (Path(assets_dir) / clean,):
         if c.is_file():
+            if not c.resolve().is_relative_to(root_dir):
+                raise ValueError("Asset outside scoped directory")
             return c
+    # Bundled emblem is the only permitted repository-local fallback.
+    if clean == "histoviva_emblem_gold_v2.png" and Path(clean).is_file():
+        return Path(clean)
     ad = Path(assets_dir)
     local = [f for f in ad.rglob("*") if f.is_file() and
              (f.relative_to(ad).as_posix().casefold() == clean.casefold()
@@ -146,8 +152,10 @@ def resolve_asset(name, assets_dir, folder_id):
     if len(local) > 1:
         raise ValueError("Ambiguous local asset: " + clean)
     if local:
+        if not local[0].resolve().is_relative_to(root_dir):
+            raise ValueError("Asset outside scoped directory")
         return local[0]
-    if folder_id:
+    if folder_id and os.environ.get("NEXUS_LOCAL_ONLY") != "1":
         root = ["--drive-root-folder-id", folder_id]
         if folder_id not in DRIVE_INDEX:
             result = subprocess.run(["rclone", "lsjson", "gdrive:", "--recursive", "--files-only"] + root,
@@ -369,6 +377,8 @@ def cache_get(key, expected):
             return local
         local.unlink()
         print(f"[CACHE INVALID] {key[:10]} (local)", flush=True)
+    if os.environ.get("NEXUS_LOCAL_ONLY") == "1":
+        return None
     partial = local.with_suffix(f".{os.getpid()}.download")
     try:
         if try_run(["rclone", "copyto", f"{SEG_CACHE_REMOTE}/{key}.mp4", str(partial), "--transfers", "2"]):
@@ -389,7 +399,7 @@ def cache_put(key, path):
         SEG_CACHE_DIR.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, partial)
         os.replace(partial, dst)
-        if not try_run(["rclone", "copyto", str(dst), f"{SEG_CACHE_REMOTE}/{key}.mp4", "--transfers", "2"]):
+        if os.environ.get("NEXUS_LOCAL_ONLY") != "1" and not try_run(["rclone", "copyto", str(dst), f"{SEG_CACHE_REMOTE}/{key}.mp4", "--transfers", "2"]):
             print(f"[CACHE WARN] remote upload failed: {key[:10]}", flush=True)
     except Exception as exc:
         print(f"[CACHE WARN] {exc}", flush=True)
@@ -914,6 +924,11 @@ def main():
     assets_dir.mkdir(parents=True, exist_ok=True)
     total_content = verify_assets(entries, assets_dir, folder_id, lt_cfg, sentence_pad,
                                   strict=str(manifest.get("manifest_version")) == "8.0", fps=fps)
+    master = manifest.get("master_audio") or {}
+    master_name = master.get("file_name") if isinstance(master, dict) else master
+    master_path = resolve_asset(master_name, assets_dir, folder_id) if master_name else None
+    if master_name and (not master_path or not probe(master_path)["has_audio"]):
+        raise SystemExit("[PREFLIGHT] Missing or invalid master audio")
     if args.preflight:
         print(f"[PREFLIGHT] OK: {len(entries)} сцен, все ассеты найдены.", flush=True)
         return
@@ -1011,6 +1026,20 @@ def main():
                  "-ar", "48000", "-ac", "2", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11" + exact_tail,
                  "-movflags", "+faststart", str(final_out)])
 
+        if master_path:
+            mixed = tmp_dir / "master_mix.mp4"
+            run(["ffmpeg", "-y", "-i", str(final_out), "-i", str(master_path), "-map", "0:v", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", f"{audio_bitrate}k", "-ar", "48000", "-ac", "2", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11" + exact_tail, "-movflags", "+faststart", str(mixed)])
+            os.replace(mixed, final_out)
+        subtitle = manifest.get("subtitles_burn_in") or {}
+        source_srt = subtitle.get("srt_content")
+        if isinstance(source_srt, str) and source_srt.strip():
+            # Fixed filename for filtergraph safety; source text is never shell-interpolated.
+            srt_path = out_dir / "nexus_source.srt"
+            srt_path.write_bytes(source_srt.encode("utf-8"))
+            if subtitle.get("burn_in") is True:
+                burned = tmp_dir / "subtitles.mp4"
+                run(["ffmpeg", "-y", "-i", str(final_out), "-vf", "subtitles=output/nexus_source.srt", "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-c:a", "copy", "-movflags", "+faststart", str(burned)])
+                os.replace(burned, final_out)
         final_info = probe(final_out)
         av_delta = (final_info["audio_duration"] - final_info["video_duration"]
                     if final_info["audio_duration"] is not None else None)

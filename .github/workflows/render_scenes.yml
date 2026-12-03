@@ -1,7 +1,16 @@
-name: AetherFlow 4K Render Pipeline
+name: Nexus Narrative Render Pipeline
+run-name: ${{ inputs.request_id != '' && format('Nexus narrative {0}', inputs.request_id) || 'Legacy narrative' }}
 on:
   workflow_dispatch:
     inputs:
+      request_id:
+        description: 'Unique UUID for exact run correlation'
+        required: false
+        default: ''
+      expected_renderer_sha:
+        description: 'Expected immutable renderer commit'
+        required: false
+        default: ''
       manifest_payload:
         description: 'Base64 or raw JSON manifest payload from AetherCombine Studio'
         required: false
@@ -35,6 +44,17 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+      - name: Verify Narrative Dispatch Identity
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          EXPECTED_SHA: ${{ inputs.expected_renderer_sha }}
+        run: |
+          python3 - << 'PY'
+          import os, re
+          rid, sha = os.environ['REQUEST_ID'], os.environ['EXPECTED_SHA']
+          if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}',rid) or sha != os.environ['GITHUB_SHA']:
+              raise SystemExit('Invalid dispatch identity')
+          PY
       - name: Record Start Time
         id: timer
         run: echo "start_ts=$(date +%s)" >> "$GITHUB_OUTPUT"
@@ -111,7 +131,7 @@ jobs:
               if isinstance(o, list):
                   return [normalize(v) for v in o]
               if isinstance(o, str):
-                  return o.strip()
+                  return o
               return o
           def scrub(o):
               if isinstance(o, dict):
@@ -298,7 +318,7 @@ jobs:
           set -eu
           PROJECT_NAME=$(python3 -c 'import json; print(json.load(open("manifest.json"))["project_name"])')
           FOLDER_ID=$(python3 -c 'import json, os; m=json.load(open("manifest.json")); print((m.get("gdrive_folder_id") or (m.get("cloud_export") or {}).get("target_folder_id") or os.environ.get("DEFAULT_FOLDER_ID", "")).strip())')
-          DEST_DIR="gdrive:_RENDER_OUTPUT_${PROJECT_NAME}"
+          DEST_DIR="gdrive:_RENDER_OUTPUT_${PROJECT_NAME}_${GITHUB_RUN_ID}"
           if [ "$RENDER_MODE" = preview ]; then DEST_DIR="${DEST_DIR}_PREVIEW"; fi
           ROOT_ARGS=()
           if [ -n "$FOLDER_ID" ]; then ROOT_ARGS=(--drive-root-folder-id "$FOLDER_ID"); fi
@@ -337,6 +357,7 @@ jobs:
           upload "output/${PROJECT_NAME}_720p_preview.mp4" 1
           upload "output/${PROJECT_NAME}_EN.srt" 0
           upload "output/${PROJECT_NAME}_RU.srt" 0
+          upload "output/nexus_source.srt" 0
           upload "output/output_chapters.txt" 0
           upload "output/RELEASE_CARD.md" 0
           upload "qc_report.json" 0
@@ -354,7 +375,7 @@ jobs:
             output/output_chapters.txt
             output/RELEASE_CARD.md
       - name: Send Telegram Notification
-        if: always()
+        if: ${{ !cancelled() && github.event.inputs.preflight_only != 'true' }}
         env:
           TG_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

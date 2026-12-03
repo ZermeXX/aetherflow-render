@@ -1,7 +1,7 @@
 name: Renderer V8.1 Regression
 on:
   push:
-    branches: [main]
+    branches: [main, feature/ci323-narrative-identity]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -20,5 +20,7 @@ jobs:
           python3 -m pip install pillow
       - name: Syntax check
         run: python3 -m py_compile assemble_scenes.py lower_third_overlay.py tests/test_renderer_v81.py
+      - name: Narrative integration
+        run: python3 tests/narrative_integration.py
       - name: FFmpeg regression
         run: python3 -m unittest discover -s tests -p test_renderer_v81.py -v
