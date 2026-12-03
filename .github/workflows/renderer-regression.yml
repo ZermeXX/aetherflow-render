@@ -1,7 +1,7 @@
 name: Renderer V8.1 Regression
 on:
   push:
-    branches: [main, feature/ci323-narrative-identity]
+    branches: [main, feature/ci323-narrative-identity, feature/ci323-renderer-security]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -20,6 +20,8 @@ jobs:
           python3 -m pip install pillow
       - name: Syntax check
         run: python3 -m py_compile assemble_scenes.py lower_third_overlay.py tests/test_renderer_v81.py
+      - name: Mandatory server authorization regression
+        run: python3 tests/test_secure_preflight.py
       - name: Narrative integration
         run: python3 tests/narrative_integration.py
       - name: FFmpeg regression

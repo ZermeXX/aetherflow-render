@@ -1,0 +1,45 @@
+name: CI323 Secure Read-only Preflight
+on:
+  workflow_dispatch:
+    inputs:
+      workspace:
+        required: true
+        type: choice
+        options: [histoviva, the_whisker_trio]
+      project:
+        required: true
+        type: string
+      folder:
+        required: true
+        type: string
+      request_id:
+        required: true
+        type: string
+      expected_sha:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  fixture:
+    if: github.run_attempt == 1 && github.ref == 'refs/heads/feature/ci323-renderer-security'
+    environment: ci323-readonly-preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install read-only preflight tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg rclone
+      - name: Authorize and probe synthetic fixture only
+        env:
+          PREFLIGHT_WORKSPACE: ${{ inputs.workspace }}
+          PREFLIGHT_PROJECT: ${{ inputs.project }}
+          PREFLIGHT_FOLDER: ${{ inputs.folder }}
+          PREFLIGHT_REQUEST: ${{ inputs.request_id }}
+          PREFLIGHT_EXPECTED_SHA: ${{ inputs.expected_sha }}
+          PREFLIGHT_TRIGGERING_ACTOR_ID: ${{ github.actor_id }}
+          NEXUS_PREFLIGHT_REGISTRY: ${{ secrets.NEXUS_PREFLIGHT_REGISTRY }}
+          NEXUS_PREFLIGHT_READONLY_SA: ${{ secrets.NEXUS_PREFLIGHT_READONLY_SA }}
+        run: python3 secure_preflight.py
