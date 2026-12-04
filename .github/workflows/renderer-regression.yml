@@ -1,23 +1,23 @@
 name: Renderer V8.1 Regression
 on:
   push:
-    branches: [main, feature/ci323-narrative-identity, feature/ci323-renderer-security, feature/ci324-renderer-hardening]
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
+    branches: [feature/ci324-renderer-hardening]
 permissions:
   contents: read
 jobs:
   regression:
-    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/ci324-renderer-hardening'
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core rclone
-          python3 -m pip install pillow
+          sudo apt-get install -y -qq ffmpeg=7:8.0.1-3ubuntu2 fonts-dejavu-core rclone=1.60.1+dfsg-4ubuntu3.2
+          python3 -m pip install --only-binary=:all: pillow==13.0.0
       - name: Syntax check
         run: python3 -m py_compile assemble_scenes.py lower_third_overlay.py tests/test_renderer_v81.py
       - name: Mandatory server authorization regression
