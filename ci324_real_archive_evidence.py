@@ -52,7 +52,7 @@ def main():
         raise ValueError("No Ubuntu archive evidence")
     targets = run("apt-get", "indextargets", "--format", "$(FILENAME)|$(METAKEY)|$(RELEASE)|$(SITE)", text=True).splitlines()
     print(json.dumps({"apt_index_targets": targets}))
-    for package, version in (("ffmpeg","7:8.0.1-3ubuntu2"), ("rclone","1.60.1+dfsg-4ubuntu3.2"), ("fonts-dejavu-core",None)):
+    for package, version in (("ffmpeg","7:8.0.1-3ubuntu2"), ("rclone","1.60.1+dfsg-4ubuntu3.2"), ("fonts-dejavu-core","2.37-8build1")):
         if version is None:
             version = run("apt-cache","policy",package,text=True).split("Candidate: ")[1].splitlines()[0]
         arch = "all" if package == "fonts-dejavu-core" else "amd64"
