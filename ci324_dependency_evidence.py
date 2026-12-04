@@ -3,6 +3,8 @@ import hashlib
 import re
 import subprocess
 from pathlib import Path
+from datetime import datetime, timezone, timedelta
+from email.utils import parsedate_to_datetime
 
 def verify_sha256(path, expected, size):
     if not re.fullmatch(r"[0-9a-f]{64}", expected) or size < 0:
@@ -18,15 +20,33 @@ def verify_sha256(path, expected, size):
     if count != size or h.hexdigest() != expected:
         raise ValueError("Digest mismatch")
 
-def verify_release(inrelease, keyring):
+def verify_release(inrelease, keyring, fingerprint):
+    if not re.fullmatch(r'[0-9A-F]{40}|[0-9A-F]{64}', fingerprint):
+        raise ValueError('Invalid trusted fingerprint')
     result = subprocess.run(
         ["/usr/bin/gpgv", "--keyring", str(Path(keyring).resolve()),
-         "--output", "-", str(Path(inrelease).resolve())],
+         "--status-fd", "2", "--output", "-", str(Path(inrelease).resolve())],
         capture_output=True, timeout=30, check=False,
         env={"PATH": "/usr/bin:/bin", "LANG": "C"})
     if result.returncode or not result.stdout:
         raise ValueError("Release signature rejected")
-    return result.stdout.decode("utf-8", errors="strict")
+    signatures = [line.split() for line in result.stderr.decode("ascii", errors="replace").splitlines() if line.startswith("[GNUPG:] VALIDSIG ")]
+    if len(signatures) != 1 or signatures[0][2] != fingerprint:
+        raise ValueError("Signer fingerprint mismatch")
+    release = result.stdout.decode("utf-8", errors="strict")
+    dates = {}
+    for line in release.splitlines():
+        key, sep, value = line.partition(":")
+        if key in ("Date", "Valid-Until"):
+            if key in dates or not sep:
+                raise ValueError("Ambiguous release date")
+            dates[key] = parsedate_to_datetime(value.strip())
+    if set(dates) != {"Date", "Valid-Until"} or any(d.tzinfo is None for d in dates.values()):
+        raise ValueError("Missing release validity")
+    now = datetime.now(timezone.utc)
+    if not dates["Date"] <= now < dates["Valid-Until"] or dates["Valid-Until"] - dates["Date"] > timedelta(days=30):
+        raise ValueError("Release validity rejected")
+    return release
 
 def index_digest(release, name):
     matches = []
@@ -59,7 +79,7 @@ def package_digest(index, package, version, architecture):
         raise ValueError("Missing or ambiguous package")
     return matches[0]
 
-def verify_chain(inrelease, keyring, index, index_name, deb, package, version, architecture):
-    release = verify_release(inrelease, keyring)
+def verify_chain(inrelease, keyring, index, index_name, deb, package, version, architecture, fingerprint):
+    release = verify_release(inrelease, keyring, fingerprint)
     verify_sha256(index, *index_digest(release, index_name))
     verify_sha256(deb, *package_digest(Path(index).read_text(encoding="utf-8"), package, version, architecture))
