@@ -16,15 +16,14 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get -o Acquire::AllowInsecureRepositories=false -o Acquire::AllowDowngradeToInsecureRepositories=false -o APT::Update::Error-Mode=any update -qq
-          sudo apt-get install -y -qq ffmpeg=7:8.0.1-3ubuntu2 fonts-dejavu-core rclone=1.60.1+dfsg-4ubuntu3.2
+          python3 ci324_real_archive_evidence.py
+          sudo apt-get install -y -qq ./verified-debs/*.deb
           python3 -c 'import sys,platform; assert sys.version_info[:2] == (3,14) and platform.machine() == "x86_64"'
           python3 -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: --no-deps --force-reinstall --no-cache-dir -r requirements.lock
       - name: CI324 candidate policy regression
         run: python3 tests/test_ci324_ci_policy.py
       - name: Offline cryptographic evidence regression
         run: python3 tests/test_ci324_dependency_evidence.py
-      - name: Real Ubuntu archive evidence
-        run: python3 ci324_real_archive_evidence.py
       - name: Syntax check
         run: python3 -m py_compile assemble_scenes.py lower_third_overlay.py tests/test_renderer_v81.py
       - name: Mandatory server authorization regression
