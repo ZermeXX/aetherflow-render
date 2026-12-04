@@ -5,7 +5,6 @@ import json
 import re
 import sqlite3
 import time
-from pathlib import PurePosixPath
 from secure_preflight import UUID, ID, ACTOR
 
 def authorize(request, trusted, actor, actual_sha, ledger, now=None):
@@ -50,7 +49,10 @@ def validate_manifest(raw, digest, max_bytes=1024*1024):
         return result
     def reject(value):
         raise ValueError("Nonfinite number")
-    data = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs, parse_constant=reject)
+    try:
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs, parse_constant=reject)
+    except (RecursionError, UnicodeError) as exc:
+        raise ValueError("Invalid JSON encoding or depth") from exc
     if not isinstance(data, dict) or set(data) != {"version","workspace","project","assets"} or type(data["version"]) is not int or data["version"] != 1:
         raise ValueError("Invalid offline manifest schema")
     if data["workspace"] not in ("histoviva","the_whisker_trio") or not isinstance(data["project"],str) or not UUID.fullmatch(data["project"]):
@@ -62,11 +64,13 @@ def validate_manifest(raw, digest, max_bytes=1024*1024):
         if not isinstance(asset,dict) or set(asset)!={"path","sha256"}:
             raise ValueError("Invalid asset")
         p = asset["path"]
-        if not isinstance(p,str) or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*",p) or any(x in (".","..") for x in p.split("/")) or p in seen:
+        if not isinstance(p,str) or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*",p) or any(x in (".","..") for x in p.split("/")) or len(p) > 1024 or any(len(x) > 255 for x in p.split("/")) or p in seen:
             raise ValueError("Invalid path")
         if not isinstance(asset["sha256"],str) or not re.fullmatch("[0-9a-f]{64}",asset["sha256"]):
             raise ValueError("Invalid asset digest")
         seen.add(p)
+    if any("/".join(p.split("/")[:i]) in seen for p in seen for i in range(1, len(p.split("/")))):
+        raise ValueError("Conflicting asset paths")
     return data
 
 def validate_request(request, trusted, actor, actual_sha, ledger, raw, now=None):
