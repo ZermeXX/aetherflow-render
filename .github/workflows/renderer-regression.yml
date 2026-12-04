@@ -21,6 +21,8 @@ jobs:
           python3 -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: --no-deps --force-reinstall --no-cache-dir -r requirements.lock
       - name: CI324 candidate policy regression
         run: python3 tests/test_ci324_ci_policy.py
+      - name: Offline cryptographic evidence regression
+        run: python3 tests/test_ci324_dependency_evidence.py
       - name: Syntax check
         run: python3 -m py_compile assemble_scenes.py lower_third_overlay.py tests/test_renderer_v81.py
       - name: Mandatory server authorization regression
