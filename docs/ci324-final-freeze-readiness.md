@@ -15,3 +15,50 @@ Runs 47329691633 and 47329755230 failed after five standalone markers, but both 
 
 ## Regression 64/65 update
 Runs 47329929753 (job 145030687187) and 47329948726 (job 145030754698) failed with zero standalone markers. Both verified all three signed suites and FFmpeg digest before staging failed: TypeError at staged = target / deb.name, because APT index loop shadowed directory Path. Fixed by distinct staging_dir and index_target names in 7f85351286a9417b6e47b0baddcb62b50b6748f1. Full 40-marker acceptance pending. Five protected HEADs rechecked unchanged. Prior 39-marker baseline and separately observed negative test remain evidence, not acceptance of current HEAD. Remaining Renderer risks: persistent replay ledger, production integration, archive antirollback, mutable runner and transitive APT trust; no independent production review. No freeze or merge.
+
+## Stable offline baseline acceptance — 2026-12-04
+Accepted tested SHA 8cbbe8d223a35ca1c0c64fd01b3e864c6750ea6b (run 47330301477, job 145031946909), corroborated by SHA 7f85351286a9417b6e47b0baddcb62b50b6748f1 (run 47330267256, job 145031837789). Both success, exact expected 40 standalone markers, zero missing or extra. Both pip reports exactly match all 29 lock entries; all three signed suites and DEB hashes verified, staging completed, Pillow PEP740 OK, zero-hash verifier rejected with actual pip mismatch diagnostic. No code changes needed. This is offline baseline acceptance only; production blockers above remain. This report update itself is not yet a tested SHA. No freeze tag or merge.
+
+Exact marker registry:
+```text
+CI323_CACHE_LEGACY_DENIED_PASS
+CI323_CACHE_PROJECT_DENIED_PASS
+CI323_CACHE_PROJECT_ISOLATION_PASS
+CI323_CACHE_TAMPER_DENIED_PASS
+CI323_CACHE_WORKSPACE_DENIED_PASS
+CI323_CI_ACTION_PINNING_PASS
+CI323_CI_DEPENDENCY_INTEGRITY_PASS
+CI323_CI_MIN_PERMISSIONS_PASS
+CI323_CI_UNTRUSTED_CONTEXT_DENIED_PASS
+CI323_MANIFEST_DIGEST_PASS
+CI323_MANIFEST_DUPLICATE_KEYS_PASS
+CI323_MANIFEST_PATH_ISOLATION_PASS
+CI323_MANIFEST_SIZE_LIMIT_PASS
+CI323_MANIFEST_TAMPER_DENIED_PASS
+CI323_MANIFEST_VERSION_DENIED_PASS
+CI323_NARRATIVE_FFMPEG_PASS
+CI323_REAL_MEDIA_PREFLIGHT_PASS
+CI323_RENDERER_CHILD_ENV_ISOLATION_PASS
+CI323_RENDERER_ENV_CONTEXT_NEGATIVE_PASS
+CI323_RENDERER_FIXTURE_NEGATIVE_PASS
+CI323_RENDERER_FIXTURE_SHA256_PASS
+CI323_RENDERER_RCLONE_CLI_PASS
+CI323_RENDERER_RCLONE_VERSION_NEGATIVE_PASS
+CI323_RENDERER_READONLY_PREFLIGHT_CONTRACT_PASS
+CI323_RENDERER_SERVER_AUTH_NEGATIVE_PASS
+CI323_SECRET_CLEANUP_PASS
+CI323_SECRET_ENV_DENIED_PASS
+CI323_SECRET_FAILURE_CLEANUP_PASS
+CI323_SECRET_LOG_REDACTION_PASS
+CI323_SECRET_SCOPE_DENIED_PASS
+CI323_SERVER_ACTOR_DENIED_PASS
+CI323_SERVER_FAIL_CLOSED_PASS
+CI323_SERVER_FOLDER_SCOPE_PASS
+CI323_SERVER_PROJECT_SCOPE_PASS
+CI323_SERVER_REPLAY_DENIED_PASS
+CI323_SERVER_WORKSPACE_SCOPE_PASS
+CI324_DEPENDENCY_EVIDENCE_SYNTHETIC_PASS
+CI324_PILLOW_ATTESTATION_PASS
+CI324_REAL_UBUNTU_ARCHIVE_EVIDENCE_PASS
+CI324_VERIFIER_HASH_TAMPER_DENIED_PASS
+```
