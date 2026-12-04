@@ -1,12 +1,12 @@
 name: Renderer V8.1 Regression
 on:
   push:
-    branches: [feature/ci324-renderer-hardening]
+    branches: [feature/ci324-persistent-replay-ledger]
 permissions:
   contents: read
 jobs:
   regression:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/ci324-renderer-hardening'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/ci324-persistent-replay-ledger'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -60,6 +60,8 @@ jobs:
         run: python3 tests/test_ci324_authorization.py
       - name: CI324 offline cache and secrets regression
         run: python3 tests/test_ci324_isolation.py
+      - name: Persistent replay ledger regression
+        run: python3 tests/test_ci324_replay_ledger.py
       - name: Narrative integration
         run: python3 tests/narrative_integration.py
       - name: FFmpeg regression
