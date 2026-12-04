@@ -44,6 +44,9 @@ class Security(unittest.TestCase):
         for p in ("../x","/x","a/../x","a\\x"):
             d=json.loads(self.raw); d["assets"]=[dict(path=p,sha256="a"*64)]
             with self.assertRaises(ValueError): self.manifest(json.dumps(d).encode())
+        d=json.loads(self.raw); d["assets"]=[dict(path=p,sha256="a"*64) for p in ("a","a/b")]
+        with self.assertRaises(ValueError): self.manifest(json.dumps(d).encode())
+        with self.assertRaises(ValueError): self.manifest(b"["*2000+b"]"*2000)
         print("CI323_MANIFEST_PATH_ISOLATION_PASS")
 
 if __name__=="__main__": unittest.main(verbosity=2)
