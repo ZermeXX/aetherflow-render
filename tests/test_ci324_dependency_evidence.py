@@ -9,9 +9,28 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ci324_dependency_evidence import verify_chain
+from ci324_dependency_evidence import verify_chain, validate_validity
 
 class EvidenceTests(unittest.TestCase):
+    def test_policies(self):
+        now = datetime.now(timezone.utc)
+        release = "synthetic release"
+        digest = hashlib.sha256(release.encode()).hexdigest()
+        recent = {"Date": now-timedelta(days=1)}
+        old = {"Date": now-timedelta(days=10)}
+        for policy in ("ubuntu-release", "ubuntu-updates", "ubuntu-snapshot"):
+            validate_validity(release, recent, policy, digest)
+            with self.assertRaises(ValueError):
+                validate_validity(release, recent, policy, "0"*64)
+            with self.assertRaises(ValueError):
+                validate_validity(release, recent, policy)
+        for policy in ("synthetic", "ubuntu-updates"):
+            with self.assertRaises(ValueError):
+                validate_validity(release, old, policy, digest)
+        validate_validity(release, old, "ubuntu-snapshot", digest)
+        with self.assertRaises(ValueError):
+            validate_validity(release, {"Date": now+timedelta(days=1)}, "ubuntu-release", digest)
+
     def test_chain(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
