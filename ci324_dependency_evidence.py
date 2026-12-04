@@ -1,0 +1,65 @@
+"""Offline verification of a supplied signed Debian archive evidence chain."""
+import hashlib
+import re
+import subprocess
+from pathlib import Path
+
+def verify_sha256(path, expected, size):
+    if not re.fullmatch(r"[0-9a-f]{64}", expected) or size < 0:
+        raise ValueError("Invalid digest metadata")
+    h = hashlib.sha256()
+    count = 0
+    with Path(path).open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            count += len(chunk)
+            if count > size:
+                raise ValueError("Size mismatch")
+            h.update(chunk)
+    if count != size or h.hexdigest() != expected:
+        raise ValueError("Digest mismatch")
+
+def verify_release(inrelease, keyring):
+    result = subprocess.run(
+        ["/usr/bin/gpgv", "--keyring", str(Path(keyring).resolve()),
+         "--output", "-", str(Path(inrelease).resolve())],
+        capture_output=True, timeout=30, check=False,
+        env={"PATH": "/usr/bin:/bin", "LANG": "C"})
+    if result.returncode or not result.stdout:
+        raise ValueError("Release signature rejected")
+    return result.stdout.decode("utf-8", errors="strict")
+
+def index_digest(release, name):
+    matches = []
+    active = False
+    for line in release.splitlines():
+        if not line.startswith((" ", "\t")):
+            active = line == "SHA256:"
+        elif active:
+            fields = line.split()
+            if len(fields) == 3 and fields[2] == name:
+                matches.append((fields[0], int(fields[1])))
+    if len(matches) != 1:
+        raise ValueError("Missing or ambiguous index")
+    return matches[0]
+
+def package_digest(index, package, version, architecture):
+    matches = []
+    for paragraph in index.split("\n\n"):
+        fields = {}
+        for line in paragraph.splitlines():
+            if line.startswith((" ", "\t")) or not line:
+                continue
+            key, sep, value = line.partition(":")
+            if not sep or key in fields:
+                raise ValueError("Invalid package index")
+            fields[key] = value.strip()
+        if (fields.get("Package"), fields.get("Version"), fields.get("Architecture")) == (package, version, architecture):
+            matches.append((fields["SHA256"], int(fields["Size"])))
+    if len(matches) != 1:
+        raise ValueError("Missing or ambiguous package")
+    return matches[0]
+
+def verify_chain(inrelease, keyring, index, index_name, deb, package, version, architecture):
+    release = verify_release(inrelease, keyring)
+    verify_sha256(index, *index_digest(release, index_name))
+    verify_sha256(deb, *package_digest(Path(index).read_text(encoding="utf-8"), package, version, architecture))
