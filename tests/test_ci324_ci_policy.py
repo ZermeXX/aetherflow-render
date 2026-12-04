@@ -23,8 +23,8 @@ def main():
     assert not re.search(r"^\s*[\w-]+\s*:\s*write\s*(?:#.*)?$", source, re.M)
     assert len(re.findall(r"^\s*permissions\s*:", source, re.M)) == 1
     print("CI323_CI_MIN_PERMISSIONS_PASS")
-    assert "branches: [feature/ci324-renderer-hardening]" in source
-    assert "if: github.event_name == 'push' && github.ref == 'refs/heads/feature/ci324-renderer-hardening'" in source
+    assert "branches: [feature/ci324-persistent-replay-ledger]" in source
+    assert "if: github.event_name == 'push' && github.ref == 'refs/heads/feature/ci324-persistent-replay-ledger'" in source
     assert "pull_request" not in source and "workflow_dispatch" not in source
     print("CI323_CI_UNTRUSTED_CONTEXT_DENIED_PASS")
 if __name__=="__main__": main()
