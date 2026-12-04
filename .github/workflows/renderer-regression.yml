@@ -27,6 +27,18 @@ jobs:
           /tmp/ci324-attestation/bin/pypi-attestations verify pypi --repository https://github.com/python-pillow/Pillow /tmp/ci324-wheel/*.whl
           echo CI324_PILLOW_ATTESTATION_PASS
           python3 -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: --no-deps --force-reinstall --no-cache-dir --no-index --find-links=/tmp/ci324-wheel -r requirements.lock
+      - name: Verifier hash tamper negative regression
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          python3 -c 'from pathlib import Path; import re; line=next(x for x in Path("attestation-requirements.lock").read_text().splitlines() if x.startswith("pypi-attestations==")); Path("'"$tmp"'/bad.lock").write_text(re.sub(r"sha256:[0-9a-f]{64}", "sha256:"+"0"*64, line)+"\n")'
+          if /tmp/ci324-attestation/bin/python -m pip --isolated download --index-url https://pypi.org/simple --require-hashes --only-binary=:all: --no-deps --no-cache-dir -r "$tmp/bad.lock" -d "$tmp" >"$tmp/log" 2>&1; then
+            echo "Tampered hash unexpectedly accepted"
+            exit 1
+          fi
+          grep -F 'DO NOT MATCH THE HASHES' "$tmp/log"
+          grep -F 'Expected sha256 0000000000000000000000000000000000000000000000000000000000000000' "$tmp/log"
+          echo CI324_VERIFIER_HASH_TAMPER_DENIED_PASS
       - name: CI324 candidate policy regression
         run: python3 tests/test_ci324_ci_policy.py
       - name: Offline cryptographic evidence regression
