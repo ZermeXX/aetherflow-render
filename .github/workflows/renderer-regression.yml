@@ -20,7 +20,7 @@ jobs:
           sudo apt-get install -y -qq ./verified-debs/*.deb
           python3 -c 'import sys,platform; assert sys.version_info[:2] == (3,14) and platform.machine() == "x86_64"'
           python3 -m venv /tmp/ci324-attestation
-          /tmp/ci324-attestation/bin/python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --report /tmp/ci324-attestation-report.json -r attestation-versions.txt
+          /tmp/ci324-attestation/bin/python -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: --no-cache-dir --report /tmp/ci324-attestation-report.json -r attestation-requirements.lock
           python3 -c 'import json; r=json.load(open("/tmp/ci324-attestation-report.json")); print("ATTESTATION_LOCK_EVIDENCE", json.dumps([{ "name": x["metadata"]["name"], "version": x["metadata"]["version"], "sha256": x["download_info"]["archive_info"]["hashes"]["sha256"]} for x in r["install"]], sort_keys=True))'
           mkdir -p /tmp/ci324-wheel
           python3 -m pip --isolated download --index-url https://pypi.org/simple --require-hashes --only-binary=:all: --no-deps -r requirements.lock -d /tmp/ci324-wheel
