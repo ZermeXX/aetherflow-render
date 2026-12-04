@@ -13,6 +13,10 @@ def main():
     for package,version in [("ffmpeg","7:8.0.1-3ubuntu2"),("rclone","1.60.1+dfsg-4ubuntu3.2")]:
         assert subprocess.check_output(["dpkg-query","-W","-f=${Version}",package],text=True)==version
     assert importlib.metadata.version("pillow")=="13.0.0"
+    lock=(Path(__file__).resolve().parents[1]/"requirements.lock").read_text()
+    assert "Pillow==13.0.0 --hash=sha256:e91c2b1cbeae768c98752e67e717e283d68dae45717b41f2d91eaee648e37b7d" in lock.splitlines()
+    for flag in ("--require-hashes","--force-reinstall","--no-cache-dir","--only-binary=:all:","-r requirements.lock","Acquire::AllowInsecureRepositories=false","Acquire::AllowDowngradeToInsecureRepositories=false","APT::Update::Error-Mode=any"):
+        assert flag in source
     print("CI323_CI_DEPENDENCY_INTEGRITY_PASS")
     assert re.findall(r"^permissions:\n((?:  [^\n]+\n)+)",source,re.M)==["  contents: read\n"]
     assert "secrets." not in source and "environment:" not in source and "write" not in source
