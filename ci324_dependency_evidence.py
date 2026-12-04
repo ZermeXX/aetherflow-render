@@ -20,7 +20,7 @@ def verify_sha256(path, expected, size):
     if count != size or h.hexdigest() != expected:
         raise ValueError("Digest mismatch")
 
-def verify_release(inrelease, keyring, fingerprint):
+def verify_release(inrelease, keyring, fingerprint, *, policy='synthetic', release_sha256=None):
     if not re.fullmatch(r'[0-9A-F]{40}|[0-9A-F]{64}', fingerprint):
         raise ValueError('Invalid trusted fingerprint')
     result = subprocess.run(
@@ -41,12 +41,33 @@ def verify_release(inrelease, keyring, fingerprint):
             if key in dates or not sep:
                 raise ValueError("Ambiguous release date")
             dates[key] = parsedate_to_datetime(value.strip())
-    if set(dates) != {"Date", "Valid-Until"} or any(d.tzinfo is None for d in dates.values()):
-        raise ValueError("Missing release validity")
-    now = datetime.now(timezone.utc)
-    if not dates["Date"] <= now < dates["Valid-Until"] or dates["Valid-Until"] - dates["Date"] > timedelta(days=30):
-        raise ValueError("Release validity rejected")
+    validate_validity(release, dates, policy, release_sha256)
+
     return release
+
+def validate_validity(release, dates, policy, release_sha256=None):
+    if policy not in ("synthetic", "ubuntu-release", "ubuntu-updates", "ubuntu-snapshot"):
+        raise ValueError("Unknown release policy")
+    if "Date" not in dates or any(d is None or d.tzinfo is None for d in dates.values()):
+        raise ValueError("Missing release date")
+    now = datetime.now(timezone.utc)
+    date = dates["Date"]
+    expiry = dates.get("Valid-Until")
+    if date > now or (expiry is not None and expiry <= date):
+        raise ValueError("Invalid release dates")
+    if policy == "synthetic":
+        if expiry is None or now >= expiry or expiry-date > timedelta(days=30):
+            raise ValueError("Release validity rejected")
+    else:
+        if not isinstance(release_sha256, str) or not re.fullmatch("[0-9a-f]{64}", release_sha256):
+            raise ValueError("Trusted release digest required")
+        if hashlib.sha256(release.encode("utf-8")).hexdigest() != release_sha256:
+            raise ValueError("Release digest mismatch")
+        if policy == "ubuntu-updates" and (now-date > timedelta(days=7) or (expiry is not None and now >= expiry)):
+            raise ValueError("Updates metadata stale")
+        if policy == "ubuntu-release" and expiry is not None and now >= expiry:
+            raise ValueError("Release expired")
+        # Historical snapshots are accepted only by an externally trusted exact digest.
 
 def index_digest(release, name):
     matches = []
@@ -79,7 +100,7 @@ def package_digest(index, package, version, architecture):
         raise ValueError("Missing or ambiguous package")
     return matches[0]
 
-def verify_chain(inrelease, keyring, index, index_name, deb, package, version, architecture, fingerprint):
-    release = verify_release(inrelease, keyring, fingerprint)
+def verify_chain(inrelease, keyring, index, index_name, deb, package, version, architecture, fingerprint, *, policy='synthetic', release_sha256=None):
+    release = verify_release(inrelease, keyring, fingerprint, policy=policy, release_sha256=release_sha256)
     verify_sha256(index, *index_digest(release, index_name))
     verify_sha256(deb, *package_digest(Path(index).read_text(encoding="utf-8"), package, version, architecture))
