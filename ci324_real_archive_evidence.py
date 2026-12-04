@@ -59,6 +59,9 @@ def main():
         with tempfile.TemporaryDirectory() as td:
             run("apt-get","download",package+"="+version,cwd=td)
             deb, = Path(td).glob("*.deb")
+            arch = run("dpkg-deb", "-f", str(deb), "Architecture", text=True).strip()
+            if arch not in ("amd64", "amd64v3", "all"):
+                raise ValueError("Unexpected package architecture")
             found = False
             for prefix, release in releases.items():
                 suite = prefix.split("_dists_")[1]
@@ -67,11 +70,14 @@ def main():
                     if len(parts) != 4:
                         continue
                     filename, name, target_suite, site = parts
-                    if target_suite != suite or not re.fullmatch(r"(main|universe|restricted|multiverse)/binary-(amd64|all)/Packages", name):
+                    if site != "mirror+file:/etc/apt/apt-mirrors.txt" or target_suite != suite or not re.fullmatch(r"(main|universe|restricted|multiverse)/binary-(amd64v3|amd64|all)/Packages", name):
                         continue
                     path = Path(filename)
                     if not path.is_file():
-                        continue
+                        candidates = [Path(str(path)+suffix) for suffix in (".lz4", ".xz", ".gz", ".zst") if Path(str(path)+suffix).is_file()]
+                        if len(candidates) != 1:
+                            continue
+                        path = candidates[0]
                     try:
                         expected, size = index_digest(release, name)
                     except ValueError:
