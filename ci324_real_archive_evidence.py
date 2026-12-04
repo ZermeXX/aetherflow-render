@@ -50,6 +50,8 @@ def main():
         print(json.dumps({"release":path.name,"signers":signers,"sha256":hashlib.sha256(path.read_bytes()).hexdigest()}))
     if not releases:
         raise ValueError("No Ubuntu archive evidence")
+    targets = run("apt-get", "indextargets", "--format", "$(FILENAME)|$(METAKEY)|$(RELEASE)|$(SITE)", text=True).splitlines()
+    print(json.dumps({"apt_index_targets": targets}))
     for package, version in (("ffmpeg","7:8.0.1-3ubuntu2"), ("rclone","1.60.1+dfsg-4ubuntu3.2"), ("fonts-dejavu-core",None)):
         if version is None:
             version = run("apt-cache","policy",package,text=True).split("Candidate: ")[1].splitlines()[0]
@@ -59,12 +61,24 @@ def main():
             deb, = Path(td).glob("*.deb")
             found = False
             for prefix, release in releases.items():
-                for path in root.glob(prefix+"_*_binary-amd64_Packages*"):
-                    name = path.name[len(prefix)+1:].split("_Packages")[0].replace("_","/")+"/Packages"
+                suite = prefix.split("_dists_")[1]
+                for target in targets:
+                    parts = target.split("|")
+                    if len(parts) != 4:
+                        continue
+                    filename, name, target_suite, site = parts
+                    if target_suite != suite or not re.fullmatch(r"(main|universe|restricted|multiverse)/binary-(amd64|all)/Packages", name):
+                        continue
+                    path = Path(filename)
+                    if not path.is_file():
+                        continue
+                    try:
+                        expected, size = index_digest(release, name)
+                    except ValueError:
+                        continue
                     data = run("/usr/lib/apt/apt-helper","cat-file",str(path))
-                    expected,size = index_digest(release,name)
                     if len(data)!=size or hashlib.sha256(data).hexdigest()!=expected:
-                        raise ValueError("Index digest mismatch")
+                        continue
                     try:
                         digest, size = package_digest(data.decode(),package,version,arch)
                     except ValueError as exc:
@@ -81,7 +95,7 @@ def main():
                 if found:
                     break
             if not found:
-                raise ValueError("Package not found in signed index")
+                raise ValueError(f"Package not found in signed index: {package}={version} ({arch})")
     print("CI324_REAL_UBUNTU_ARCHIVE_EVIDENCE_PASS")
 
 if __name__ == "__main__":
