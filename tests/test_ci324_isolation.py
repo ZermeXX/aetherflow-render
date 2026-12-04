@@ -35,6 +35,12 @@ class Isolation(unittest.TestCase):
         cache_write(self.root,self.b,self.key,other,digest)
         self.assertEqual(self.read(self.a),self.data)
         self.assertEqual(cache_read(self.root,self.b,self.key,digest),other)
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(lambda _: self.write(),range(32)))
+        self.assertEqual(self.read(self.a),self.data)
+        alias=self.root/"alias"; alias.symlink_to(self.root,target_is_directory=True)
+        with self.assertRaises(OSError): cache_read(alias,self.a,self.key,self.digest)
         print("CI323_CACHE_PROJECT_ISOLATION_PASS")
     def context(self): return credential_context({"synthetic_token":"fake-test-only"},"drive.readonly")
     def test_env(self):
