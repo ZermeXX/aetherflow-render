@@ -1,5 +1,7 @@
 """Real GPG signatures with an ephemeral synthetic trust root; no cloud access."""
 import hashlib
+from datetime import datetime, timezone, timedelta
+from email.utils import format_datetime
 import os
 from pathlib import Path
 import subprocess
@@ -18,6 +20,7 @@ class EvidenceTests(unittest.TestCase):
             def gpg(*args):
                 return subprocess.check_output(["gpg", "--homedir", str(home), "--batch", "--yes", *args], timeout=60)
             gpg("--passphrase", "", "--quick-generate-key", "CI324 Synthetic <ci324@example.invalid>", "ed25519", "sign", "1d")
+            fingerprint = next(line.split(":")[9] for line in gpg("--with-colons", "--list-keys").decode().splitlines() if line.startswith("fpr:"))
             key = root / "trusted.gpg"
             key.write_bytes(gpg("--export"))
             deb = root / "fixture.deb"
@@ -26,11 +29,12 @@ class EvidenceTests(unittest.TestCase):
             index = root / "Packages"
             index.write_text(f"Package: fixture\nVersion: 1\nArchitecture: amd64\nSHA256: {digest(deb)}\nSize: {deb.stat().st_size}\n")
             release = root / "Release"
-            release.write_text(f"SHA256:\n {digest(index)} {index.stat().st_size} main/binary-amd64/Packages\n")
+            now = datetime.now(timezone.utc)
+            release.write_text(f"Date: {format_datetime(now-timedelta(minutes=1))}\nValid-Until: {format_datetime(now+timedelta(days=1))}\nSHA256:\n {digest(index)} {index.stat().st_size} main/binary-amd64/Packages\n")
             signed = root / "InRelease"
             gpg("--output", str(signed), "--clearsign", str(release))
             def verify():
-                verify_chain(signed, key, index, "main/binary-amd64/Packages", deb, "fixture", "1", "amd64")
+                verify_chain(signed, key, index, "main/binary-amd64/Packages", deb, "fixture", "1", "amd64", fingerprint)
             verify()
             for path in (signed, index, deb, key):
                 original = path.read_bytes()
@@ -39,6 +43,12 @@ class EvidenceTests(unittest.TestCase):
                     verify()
                 path.write_bytes(original)
             verify()
+            with self.assertRaises(ValueError):
+                verify_chain(signed, key, index, "main/binary-amd64/Packages", deb, "fixture", "1", "amd64", "0"*40)
+            release.write_text(release.read_text().replace(format_datetime(now+timedelta(days=1)), format_datetime(now-timedelta(seconds=1))))
+            gpg("--output", str(signed), "--clearsign", str(release))
+            with self.assertRaises(ValueError):
+                verify()
         print("CI324_DEPENDENCY_EVIDENCE_SYNTHETIC_PASS")
 
 if __name__ == "__main__":
