@@ -23,6 +23,8 @@ jobs:
         run: python3 tests/test_ci324_ci_policy.py
       - name: Offline cryptographic evidence regression
         run: python3 tests/test_ci324_dependency_evidence.py
+      - name: Real Ubuntu archive evidence
+        run: python3 ci324_real_archive_evidence.py
       - name: Syntax check
         run: python3 -m py_compile assemble_scenes.py lower_third_overlay.py tests/test_renderer_v81.py
       - name: Mandatory server authorization regression
