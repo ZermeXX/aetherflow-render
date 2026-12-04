@@ -1,7 +1,7 @@
 name: Renderer V8.1 Regression
 on:
   push:
-    branches: [main, feature/ci323-narrative-identity, feature/ci323-renderer-security]
+    branches: [main, feature/ci323-narrative-identity, feature/ci323-renderer-security, feature/ci324-renderer-hardening]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -31,6 +31,8 @@ jobs:
           grep -q -- '--drive-skip-shortcuts' /tmp/ci323-rclone-drive.txt
           grep -q -- '--drive-root-folder-id' /tmp/ci323-rclone-drive.txt
           echo CI323_RENDERER_RCLONE_CLI_PASS
+      - name: CI324 offline security regression
+        run: python3 tests/test_ci324_authorization.py
       - name: Narrative integration
         run: python3 tests/narrative_integration.py
       - name: FFmpeg regression
