@@ -33,6 +33,8 @@ jobs:
           echo CI323_RENDERER_RCLONE_CLI_PASS
       - name: CI324 offline security regression
         run: python3 tests/test_ci324_authorization.py
+      - name: CI324 offline cache and secrets regression
+        run: python3 tests/test_ci324_isolation.py
       - name: Narrative integration
         run: python3 tests/narrative_integration.py
       - name: FFmpeg regression
