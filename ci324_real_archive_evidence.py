@@ -48,8 +48,10 @@ def main():
             raise ValueError("Archive expired")
         releases[path.name.removesuffix("_InRelease")] = release
         print(json.dumps({"release":path.name,"signers":signers,"sha256":hashlib.sha256(path.read_bytes()).hexdigest()}))
-    if not releases:
-        raise ValueError("No Ubuntu archive evidence")
+    if {p.split("_dists_")[1] for p in releases} != {"resolute", "resolute-updates", "resolute-security"}:
+        raise ValueError("Incomplete Ubuntu archive evidence")
+    target = Path("verified-debs")
+    target.mkdir(mode=0o700, exist_ok=False)
     targets = run("apt-get", "indextargets", "--format", "$(FILENAME)|$(METAKEY)|$(RELEASE)|$(SITE)", text=True).splitlines()
     print(json.dumps({"apt_index_targets": targets}))
     for package, version in (("ffmpeg","7:8.0.1-3ubuntu2"), ("rclone","1.60.1+dfsg-4ubuntu3.2"), ("fonts-dejavu-core","2.37-8build1")):
@@ -93,9 +95,10 @@ def main():
                         raise
                     verify_sha256(deb,digest,size)
                     print(json.dumps({"package":package,"version":version,"architecture":arch,"sha256":digest,"size":size,"index":name,"release":prefix}))
-                    target = Path("verified-debs")
-                    target.mkdir(exist_ok=True)
-                    (target / deb.name).write_bytes(deb.read_bytes())
+                    staged = target / deb.name
+                    with staged.open("xb") as out:
+                        out.write(deb.read_bytes())
+                    verify_sha256(staged, digest, size)
                     found=True
                     break
                 if found:
