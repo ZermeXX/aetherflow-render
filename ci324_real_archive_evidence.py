@@ -5,6 +5,9 @@ import hashlib
 import json
 import subprocess
 import tempfile
+import re
+from datetime import datetime, timezone, timedelta
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from ci324_dependency_evidence import index_digest, package_digest, verify_sha256
 
@@ -18,7 +21,7 @@ def main():
     root = Path("/var/lib/apt/lists")
     releases = {}
     for path in sorted(root.glob("*_InRelease")):
-        if not any(x in path.name for x in ("_dists_resolute_", "_dists_resolute-updates_", "_dists_resolute-security_")):
+        if not re.fullmatch(r"_etc_apt_apt-mirrors\.txt_dists_resolute(?:-updates|-security)?_InRelease", path.name):
             continue
         p = subprocess.run(["gpgv", "--keyring", KEYRING, "--status-fd", "2", "--output", "-", str(path)], capture_output=True, timeout=30)
         if p.returncode:
@@ -26,13 +29,31 @@ def main():
         signers = [x.split()[2] for x in p.stderr.decode().splitlines() if x.startswith("[GNUPG:] VALIDSIG ")]
         if FINGERPRINT not in signers:
             raise ValueError("Archive signer not pinned")
-        releases[path.name.removesuffix("_InRelease")] = p.stdout.decode()
+        release = p.stdout.decode()
+        fields = {}
+        for line in release.splitlines():
+            key, sep, value = line.partition(":")
+            if key in ("Origin", "Suite", "Date", "Valid-Until"):
+                if key in fields:
+                    raise ValueError("Duplicate release field")
+                fields[key] = value.strip()
+        suite = path.name.split("_dists_")[1].removesuffix("_InRelease")
+        if fields.get("Origin") != "Ubuntu" or fields.get("Suite") != suite:
+            raise ValueError("Archive identity mismatch")
+        now = datetime.now(timezone.utc)
+        date = parsedate_to_datetime(fields["Date"])
+        if date > now or (suite != "resolute" and now-date > timedelta(days=7)):
+            raise ValueError("Archive date rejected")
+        if "Valid-Until" in fields and now >= parsedate_to_datetime(fields["Valid-Until"]):
+            raise ValueError("Archive expired")
+        releases[path.name.removesuffix("_InRelease")] = release
         print(json.dumps({"release":path.name,"signers":signers,"sha256":hashlib.sha256(path.read_bytes()).hexdigest()}))
     if not releases:
         raise ValueError("No Ubuntu archive evidence")
-    for package in ("ffmpeg", "rclone", "fonts-dejavu-core"):
-        version = run("dpkg-query","-W","-f=${Version}",package,text=True)
-        arch = run("dpkg-query","-W","-f=${Architecture}",package,text=True)
+    for package, version in (("ffmpeg","7:8.0.1-3ubuntu2"), ("rclone","1.60.1+dfsg-4ubuntu3.2"), ("fonts-dejavu-core",None)):
+        if version is None:
+            version = run("apt-cache","policy",package,text=True).split("Candidate: ")[1].splitlines()[0]
+        arch = "all" if package == "fonts-dejavu-core" else "amd64"
         with tempfile.TemporaryDirectory() as td:
             run("apt-get","download",package+"="+version,cwd=td)
             deb, = Path(td).glob("*.deb")
@@ -52,6 +73,9 @@ def main():
                         raise
                     verify_sha256(deb,digest,size)
                     print(json.dumps({"package":package,"version":version,"architecture":arch,"sha256":digest,"size":size,"index":name,"release":prefix}))
+                    target = Path("verified-debs")
+                    target.mkdir(exist_ok=True)
+                    (target / deb.name).write_bytes(deb.read_bytes())
                     found=True
                     break
                 if found:
